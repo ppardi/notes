@@ -64,8 +64,11 @@ export function e2ePort() {
 /**
  * Where this checkout's Nextcloud answers.
  *
+ * BASE_URL overrides it outright, for a run pointed at a server this checkout
+ * did not start.
+ *
  * @return {string} the base URL, without a trailing slash
  */
 export function e2eBaseUrl() {
-	return `http://localhost:${e2ePort()}`
+	return process.env.BASE_URL ?? `http://localhost:${e2ePort()}`
 }
