@@ -132,38 +132,56 @@ test.describe('Tags', () => {
 		await expect.poll(() => noteContent(held), { timeout: 20000 }).toContain('#heldrenamed')
 	})
 
-	test('leaves a note alone while someone still has it open', async ({ page }) => {
+	test('leaves a note alone while someone else is editing it', async ({ page, browser }) => {
 		const held = await createNoteViaApi(page, 'Personal', 'Left open', 'tagged #strandedtag')
 		await createNoteViaApi(page, 'Personal', 'Somewhere else', 'no tag here')
-		await openNotesApp(page)
 
-		/* Closing a tab sends the editor no warning, so the note stays locked.
-		   The rename can clear a lock whose session has been quiet for five
-		   minutes — but not this one, which was in touch seconds ago and might
-		   be someone typing in another window. It says so instead.
+		/* A note the server cannot write at all. Text holds the file while it
+		   is taking in changes, so the other window has to type for the lock to
+		   exist — a note merely sitting open in an editor is not locked, and
+		   the rename reaches it like any other (see the test above).
 
-		   The session that is still alive five minutes later is the case this
-		   cannot reach: nothing but waiting makes a session look abandoned, so
-		   that path is checked by hand rather than here. */
-		await parkTheEditorOn(page, 'Left open')
-		await page.goto('about:blank')
+		   A lock nobody has touched for five minutes is released by Text
+		   itself, so the only one a rename ever meets is this: someone typing
+		   right now. It leaves the note as it is and says which one. */
+		const elsewhere = await browser.newContext()
+		try {
+			const otherWindow = await elsewhere.newPage()
+			await login(otherWindow)
+			await openNotesApp(otherWindow)
+			await parkTheEditorOn(otherWindow, 'Left open')
 
-		await openNotesApp(page)
-		await parkTheEditorOn(page, 'Somewhere else')
+			/* Appended rather than typed at the cursor, which the rich editor
+			   puts in the title — the toast names the note by its title. */
+			const surface = new NoteEditor(otherWindow).surface
+			await expect(surface).toBeVisible()
+			await surface.click()
+			await surface.press('ControlOrMeta+End')
+			await otherWindow.keyboard.insertText('\nstill typing')
 
-		const row = tagRow(page, 'strandedtag').locator('xpath=ancestor::li[1]').first()
-		await row.hover()
-		await row.getByRole('button', { name: 'Actions', exact: true }).click()
-		await page.getByRole('menuitem', { name: 'Rename tag', exact: true }).click()
-		const input = page.getByPlaceholder('strandedtag', { exact: true })
-		await input.fill('freedtag')
-		await input.press('Enter')
+			/* The lock is taken as the changes reach the server, so there is
+			   nothing to wait for until they are in the file. */
+			await expect.poll(() => noteContent(held), { timeout: 20000 }).toContain('still typing')
 
-		const toast = page.locator('.toastify')
-		await expect(toast).toBeVisible()
-		await expect(toast).toContainText('Left open')
-		await expect(tagRow(page, 'strandedtag')).toBeVisible()
-		expect(await noteContent(held)).toContain('#strandedtag')
+			await openNotesApp(page)
+			await parkTheEditorOn(page, 'Somewhere else')
+
+			const row = tagRow(page, 'strandedtag').locator('xpath=ancestor::li[1]').first()
+			await row.hover()
+			await row.getByRole('button', { name: 'Actions', exact: true }).click()
+			await page.getByRole('menuitem', { name: 'Rename tag', exact: true }).click()
+			const input = page.getByPlaceholder('strandedtag', { exact: true })
+			await input.fill('freedtag')
+			await input.press('Enter')
+
+			const toast = page.locator('.toastify')
+			await expect(toast).toBeVisible()
+			await expect(toast).toContainText('Left open')
+			await expect(tagRow(page, 'strandedtag')).toBeVisible()
+			expect(await noteContent(held)).toContain('#strandedtag')
+		} finally {
+			await elsewhere.close()
+		}
 	})
 
 	test('says which notes a rename could not touch', async ({ page }) => {

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Notes\Tests\Unit\Service;
 
+use OCA\Notes\Service\HashtagParser;
 use OCA\Notes\Service\MetaService;
 use OCA\Notes\Service\NotesService;
 use OCA\Notes\Service\SettingsService;
@@ -32,6 +33,7 @@ class NotesServiceTest extends NotesTestCase {
 			$this->createMock(SettingsService::class),
 			$this->createNoteUtil(),
 			$this->createMock(IFilenameValidator::class),
+			new HashtagParser(),
 		);
 	}
 

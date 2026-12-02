@@ -6,6 +6,7 @@
 import type { APIRequestContext, Locator, Page, TestInfo } from '@playwright/test'
 
 import { expect, request as playwrightRequest } from '@playwright/test'
+import { e2eBaseUrl } from '../e2e-server.mjs'
 import { NoteEditor } from './sections/NoteEditor.ts'
 
 export function uniqueTitle(prefix: string, testInfo: TestInfo): string {
@@ -29,7 +30,7 @@ function apiUser(): string {
  */
 async function onOwnContext<T>(work: (api: APIRequestContext) => Promise<T>): Promise<T> {
 	const api = await playwrightRequest.newContext({
-		baseURL: process.env.BASE_URL ?? 'http://localhost:8089',
+		baseURL: e2eBaseUrl(),
 	})
 	try {
 		return await work(api)
