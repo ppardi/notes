@@ -10,7 +10,6 @@ declare(strict_types=1);
 
 namespace OCA\Notes\Service;
 
-use OCP\App\IAppManager;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\Files\Folder;
@@ -26,7 +25,6 @@ class NotesService {
 		private NoteUtil $noteUtil,
 		private IFilenameValidator $filenameValidator,
 		private HashtagParser $hashtagParser,
-		private IAppManager $appManager,
 	) {
 	}
 
@@ -156,18 +154,12 @@ class NotesService {
 				$renamed[] = $id;
 			} catch (\OCP\Lock\LockedException $e) {
 				/* Told apart from any other failure because it is the common
-				   one: the Files Lock app holds a lock for as long as a note is
-				   open in the editor, and a lock left behind by a closed tab is
-				   never released on its own. */
-				if ($this->releaseEditorSession($id)) {
-					try {
-						$this->writeRenamedTag($note, $from, $to);
-						$renamed[] = $id;
-						continue;
-					} catch (\Throwable $stillRefused) {
-						$e = $stillRefused;
-					}
-				}
+				   one: the Files Lock app holds a lock while the Text app is
+				   taking in changes to a note, so a note somebody is editing
+				   right now cannot be written at all. Text releases a lock
+				   nobody has touched for a few minutes, and releases it as the
+				   editor closes, so there is nothing here to wait for or to
+				   clear - the note is reported instead, by name. */
 				$this->noteUtil->util->logger->info(
 					'Could not rename tag in note ' . $id . ': the file is locked',
 					[ 'exception' => $e ]
@@ -190,63 +182,6 @@ class NotesService {
 		$updated = $this->hashtagParser->rename($content, $from, $to);
 		if ($updated !== $content) {
 			$note->setContent($updated);
-		}
-	}
-
-	/**
-	 * Ask the Text app to let go of a note nobody is editing any more.
-	 *
-	 * Text locks a note while an editing session is open and releases it when
-	 * the last one closes — which a browser tab that is simply closed never
-	 * does. Nothing clears the lock afterwards: the Files Lock app's expiry is
-	 * off unless an administrator turns it on, and Text's own cleanup job
-	 * removes stale sessions without touching their locks. The note is then
-	 * unwritable for good, and the tag it carries cannot be renamed.
-	 *
-	 * Resetting the document releases the lock, but it also ends the editing
-	 * session it belongs to — so a note somebody still has open is left alone,
-	 * however long its lock has been there. Text's own idea of who is still
-	 * there decides that: a session that has not been in touch for five
-	 * minutes is not one the person is sitting in front of.
-	 *
-	 * Text refuses the reset anyway when the session holds changes that never
-	 * reached the file, so nothing unsaved is thrown away.
-	 *
-	 * Reaching into another app's service is deliberate. There is no event or
-	 * interface for this, and it is guarded on every side: if Text is absent,
-	 * or has moved this, the rename reports the note as locked exactly as it
-	 * did before.
-	 *
-	 * @param int $noteId the note to release
-	 * @return bool whether it is worth trying the write again
-	 */
-	private function releaseEditorSession(int $noteId) : bool {
-		if (!$this->appManager->isEnabledForUser('text')
-			|| !class_exists('\OCA\Text\Service\DocumentService')
-			|| !class_exists('\OCA\Text\Service\SessionService')) {
-			return false;
-		}
-		try {
-			$sessions = \OCP\Server::get(\OCA\Text\Service\SessionService::class)
-				->getActiveSessions($noteId);
-			if ($sessions !== []) {
-				/* Someone has this note open. Ending their session to rename a
-				   tag would drop the editor out from under them with nothing
-				   said, which is worse than leaving one tag behind and saying
-				   so. */
-				return false;
-			}
-			\OCP\Server::get(\OCA\Text\Service\DocumentService::class)->resetDocument($noteId);
-			return true;
-		} catch (\Throwable $e) {
-			/* Refused because the session has unsaved work, or Text is not
-			   what this expected. Either way the note stays locked and is
-			   reported as such. */
-			$this->noteUtil->util->logger->info(
-				'Could not release the editor session for note ' . $noteId,
-				[ 'exception' => $e ]
-			);
-			return false;
 		}
 	}
 
