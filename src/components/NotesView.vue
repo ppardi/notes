@@ -175,8 +175,11 @@ export default {
 		   a note from somewhere else can arrive already selected without the
 		   category ever changing for the watcher to catch it. Asking here rather
 		   than hiding it on an event also waits for the notes to arrive. */
+		/* A note on its way out is dropped from the pane: the rich editor holds
+		   a Text session on it, and a session whose file is deleted underneath
+		   reports that the editing session expired. */
 		showNoteDetails() {
-			return this.showNote && !!this.note && isInCategory(this.note.category, this.category)
+			return this.showNote && !!this.note && !this.note.deleting && isInCategory(this.note.category, this.category)
 		},
 
 		/* Nothing anywhere and nothing chosen: the app has never been used.

@@ -6,6 +6,7 @@
 import axios from '@nextcloud/axios'
 import { showError } from '@nextcloud/dialogs'
 import { generateUrl } from '@nextcloud/router'
+import { nextTick } from 'vue'
 import { orderWasTruncated } from './categoryOrder.js'
 import { lockErrorMessage } from './lockError.js'
 import logger from './Logger.js'
@@ -324,6 +325,9 @@ export function undoDeleteNote(note) {
 
 export async function deleteNote(noteId, onNoteDeleted) {
 	store.notes.setNoteAttribute({ noteId, attribute: 'deleting', value: 'deleting' })
+	// Marking it closes the editor on it; the file has to outlive that, or the
+	// Text session the editor holds reports that the editing session expired.
+	await nextTick()
 	try {
 		await axios.delete(url('/notes/' + noteId))
 	} catch (err) {

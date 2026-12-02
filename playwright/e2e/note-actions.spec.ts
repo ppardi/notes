@@ -8,6 +8,7 @@ import type { TestInfo } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { login } from '../support/login.ts'
 import { createNote, expectTitled, newNoteButton, noteRow, openNoteActions, uniqueTitle } from '../support/note.ts'
+import { NoteEditor } from '../support/sections/NoteEditor.ts'
 
 test.describe('Note actions', () => {
 	test.beforeEach(async ({ page }) => {
@@ -138,5 +139,36 @@ test.describe('Note actions', () => {
 		await undoRequest
 
 		await expect(page.getByRole('link', { name: title })).toBeVisible()
+	})
+
+	/* The rich editor holds a Text session on the note it has open. Deleting
+	   the file under that session makes Text announce that the editing session
+	   expired, which is not something the person who just deleted the note
+	   should be told to reload over. */
+	test('leaves no expired-session warning when the open note is deleted', async ({ page }, testInfo: TestInfo) => {
+		const title = uniqueTitle('delete-open', testInfo)
+		const noteId = await createNote(page, title)
+
+		const editor = new NoteEditor(page)
+		await expect(editor.surface).toContainText(title, { timeout: 15000 })
+
+		/* Text only reports the loss once its session has settled into polling:
+		   a note deleted before that takes the file away from nothing and warns
+		   about nothing. This settle is what makes the test fail when the
+		   editor is left open over the delete. */
+		await page.waitForTimeout(3000)
+
+		await openNoteActions(page, noteId)
+		await page.getByRole('menuitem', { name: 'Delete note' }).click()
+		await page.getByRole('dialog', { name: 'Delete note' })
+			.getByRole('button', { name: 'Delete', exact: true }).click()
+
+		await expect(page.getByRole('button', { name: 'Undo Delete', exact: true })).toBeVisible()
+
+		/* Text reports the lost session a few seconds after the file goes, so
+		   absence has to be given time to be wrong. */
+		await page.waitForTimeout(6000)
+		const toasts = (await page.locator('.toastify').allInnerTexts()).join(' ')
+		expect(toasts).not.toContain('Editing session has expired')
 	})
 })
