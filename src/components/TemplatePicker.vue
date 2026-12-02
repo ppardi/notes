@@ -10,27 +10,25 @@
 		@update:open="onClose"
 	>
 		<ul class="template-picker__list" :style="style">
-			<li v-for="(option, index) in options" :key="option.key" class="template-picker__item">
+			<li v-for="option in options" :key="option.key" class="template-picker__item">
 				<!--
-					A radio rather than a button: one choice out of a set. The input
-					is visually hidden, the label is the card, and the id comes from
-					the position because the key can be a file path.
+					A button rather than a choice to confirm: picking a card is
+					the act of creating the note.
 				-->
-				<input :id="`note-template-${index}`"
-					v-model="selected"
-					type="radio"
-					name="note-template"
-					class="template-picker__radio"
-					:value="option.key"
+				<button type="button"
+					class="template-picker__card"
+					:disabled="creating"
+					@click="onSelect(option)"
 				>
-				<label class="template-picker__label" :for="`note-template-${index}`">
 					<span class="template-picker__preview"
 						:class="{
-							'template-picker__preview--selected': selected === option.key,
 							'template-picker__preview--icon': option.isIcon,
+							'template-picker__preview--busy': chosen === option.key,
 						}"
 					>
-						<img :src="option.imageUrl"
+						<NcLoadingIcon v-if="chosen === option.key" :size="44" class="template-picker__spinner" />
+						<img v-else
+							:src="option.imageUrl"
 							alt=""
 							draggable="false"
 							class="template-picker__image"
@@ -38,19 +36,13 @@
 						>
 					</span>
 					<span class="template-picker__title">{{ option.label }}</span>
-				</label>
+				</button>
 			</li>
 		</ul>
 
 		<template #actions>
 			<NcButton variant="tertiary" :disabled="creating" @click="onClose">
 				{{ t('notes', 'Cancel') }}
-			</NcButton>
-			<NcButton variant="primary" :disabled="creating" @click="onCreate">
-				<template v-if="creating" #icon>
-					<NcLoadingIcon :size="20" />
-				</template>
-				{{ t('notes', 'Create note') }}
 			</NcButton>
 		</template>
 	</NcDialog>
@@ -97,7 +89,8 @@ export default {
 
 	data() {
 		return {
-			selected: BLANK,
+			// key of the card that was clicked, which carries the spinner
+			chosen: null,
 			// keys of previews that failed to load, so the card falls back to an icon
 			brokenPreviews: [],
 		}
@@ -156,9 +149,12 @@ export default {
 			}
 		},
 
-		onCreate() {
-			const option = this.options.find((candidate) => candidate.key === this.selected)
-			this.$emit('select', option?.template ?? null)
+		onSelect(option) {
+			if (this.creating) {
+				return
+			}
+			this.chosen = option.key
+			this.$emit('select', option.template)
 		},
 
 		onClose() {
@@ -188,21 +184,21 @@ export default {
 	display: flex;
 }
 
-.template-picker__radio {
-	/* visually hidden but still focusable, so the card is keyboard reachable */
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	opacity: 0;
-	pointer-events: none;
-}
-
-.template-picker__label {
+.template-picker__card {
 	display: flex;
 	flex: 1 1;
 	flex-direction: column;
 	align-items: center;
+	padding: 0;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
 	cursor: pointer;
+}
+
+.template-picker__card:disabled {
+	cursor: default;
 }
 
 .template-picker__preview {
@@ -224,12 +220,23 @@ export default {
 	background-color: transparent;
 }
 
-.template-picker__preview--selected {
+.template-picker__preview--busy {
+	/* centres the spinner that replaces the preview of the chosen card */
+	display: flex;
+}
+
+.template-picker__spinner {
+	margin: auto;
+}
+
+/* Focus included, not just focus-visible: the dialog puts focus on the first
+   card when it opens, so the card it lands on shows which one Enter makes. */
+.template-picker__card:enabled:hover .template-picker__preview,
+.template-picker__card:focus .template-picker__preview {
 	border-color: var(--color-primary-element);
 }
 
-/* the focus ring has to come from the card, since the input is hidden */
-.template-picker__radio:focus-visible + .template-picker__label .template-picker__preview {
+.template-picker__card:focus-visible .template-picker__preview {
 	outline: 2px solid var(--color-main-text);
 	outline-offset: 2px;
 }

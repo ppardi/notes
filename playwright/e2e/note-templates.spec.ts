@@ -81,11 +81,10 @@ test.describe('Note templates', () => {
 
 		const picker = templatePicker(page)
 		await expect(picker).toBeVisible()
-		await expect(picker.getByRole('radio', { name: 'Blank note' })).toBeChecked()
 
-		await picker.getByText(label, { exact: true }).click()
-		await expect(picker.getByRole('radio', { name: label })).toBeChecked()
-		await picker.getByRole('button', { name: 'Create note' }).click()
+		/* One tap makes the note: there is no choice to confirm afterwards. */
+		await expect(picker.getByRole('button', { name: 'Create note' })).toHaveCount(0)
+		await picker.getByRole('button', { name: label }).click()
 
 		await waitForNoteRoute(page, previousNoteId)
 		await expect(picker).toHaveCount(0)
@@ -101,7 +100,10 @@ test.describe('Note templates', () => {
 
 		const picker = templatePicker(page)
 		await expect(picker).toBeVisible()
-		await picker.getByRole('button', { name: 'Create note' }).click()
+
+		/* The blank card is the one that was selected by default before, and it
+		   has to make a note on its own tap like any other. */
+		await picker.getByRole('button', { name: 'Blank note' }).click()
 
 		await waitForNoteRoute(page, previousNoteId)
 		await expectNoteContent(page, '')
