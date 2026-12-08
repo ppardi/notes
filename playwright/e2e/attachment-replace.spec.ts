@@ -6,6 +6,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 
 import { expect, request as playwrightRequest, test } from '@playwright/test'
+import { e2eBaseUrl } from '../e2e-server.mjs'
 import { login } from '../support/login.ts'
 import { createNoteViaRequest, deleteAllNotesVia } from '../support/note.ts'
 
@@ -75,7 +76,7 @@ test.describe('Replacing an attachment', () => {
  */
 async function asSecondUser<T>(work: (api: APIRequestContext) => Promise<T>): Promise<T> {
 	const api = await playwrightRequest.newContext({
-		baseURL: process.env.BASE_URL ?? 'http://localhost:8089',
+		baseURL: e2eBaseUrl(),
 		extraHTTPHeaders: {
 			Authorization: `Basic ${Buffer.from('test:test').toString('base64')}`,
 			'OCS-APIRequest': 'true',
@@ -91,7 +92,7 @@ async function asSecondUser<T>(work: (api: APIRequestContext) => Promise<T>): Pr
 async function asAdmin<T>(work: (api: APIRequestContext) => Promise<T>): Promise<T> {
 	const user = process.env.NC_USER ?? 'admin'
 	const api = await playwrightRequest.newContext({
-		baseURL: process.env.BASE_URL ?? 'http://localhost:8089',
+		baseURL: e2eBaseUrl(),
 		extraHTTPHeaders: {
 			Authorization: `Basic ${Buffer.from(`${user}:${process.env.NC_PASS ?? 'admin'}`).toString('base64')}`,
 			'OCS-APIRequest': 'true',
